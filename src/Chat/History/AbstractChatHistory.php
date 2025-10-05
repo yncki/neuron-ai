@@ -186,13 +186,29 @@ abstract class AbstractChatHistory implements ChatHistoryInterface
         foreach ($this->history as $message) {
             $messageRole = $message->getRole();
 
-            // Tool result messages have a special case - they're user messages
-            // but can only follow tool call messages (assistant)
-            // This is valid after a ToolCallMessage
-            if ($message instanceof ToolCallResultMessage && ($result !== [] && $result[\count($result) - 1] instanceof ToolCallMessage)) {
-                $result[] = $message;
-                // After the tool result, we expect assistant again
-                $expectingRole = [MessageRole::ASSISTANT->value, MessageRole::MODEL->value];
+            // Tool call messages are assistant messages
+            if ($message instanceof ToolCallMessage) {
+                // Only add if we're expecting assistant
+                if (\in_array($messageRole, $expectingRole, true)) {
+                    $result[] = $message;
+                    // After tool call, we need tool result (which is handled as special case)
+                    $expectingRole = ['tool_result']; // Special marker
+                } else {
+                    // Skip orphaned tool call
+                }
+                continue;
+            }
+
+            // Tool result messages must follow tool call messages
+            if ($message instanceof ToolCallResultMessage) {
+                // Only add if we're expecting a tool result
+                if ($expectingRole === ['tool_result'] && $result !== [] && $result[\count($result) - 1] instanceof ToolCallMessage) {
+                    $result[] = $message;
+                    // After the tool result, we expect assistant (final response after tool use)
+                    $expectingRole = [MessageRole::ASSISTANT->value, MessageRole::MODEL->value];
+                } else {
+                    // Skip orphaned tool result
+                }
                 continue;
             }
 
